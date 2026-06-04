@@ -11,7 +11,7 @@ spring:
       base-url: https://api.deepseek.com
       chat:
         options:
-          model: deepseek-v4-pro
+          model: deepseek-chat
           temperature: 0.7
     ollama:
       base-url: http://localhost:11434
@@ -25,7 +25,7 @@ rag:
     sources:
 #      - https://java2ai.com/docs/quick-start
 #      - https://java2ai.com/docs/basics/chat-model
-      - https://news.qq.com/rain/a/20250102A056G700
+#      - https://news.qq.com/rain/a/20250102A056G700
 wx:
   mp:
     configs:

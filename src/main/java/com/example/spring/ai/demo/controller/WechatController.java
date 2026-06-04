@@ -1,6 +1,7 @@
 package com.example.spring.ai.demo.controller;
 
-import com.example.spring.ai.demo.service.WechatReplyService;
+import com.example.spring.ai.demo.service.RagChatService;
+import lombok.RequiredArgsConstructor;
 import me.chanjar.weixin.common.api.WxConsts;
 import me.chanjar.weixin.mp.api.WxMpService;
 import me.chanjar.weixin.mp.bean.message.WxMpXmlMessage;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/wechat")
 public class WechatController {
 
@@ -24,19 +26,13 @@ public class WechatController {
     private static final int MAX_REPLY_LENGTH = 1800;
 
     private final WxMpService wxMpService;
-    private final WechatReplyService wechatReplyService;
-
-    public WechatController(WxMpService wxMpService,
-                            WechatReplyService wechatReplyService) {
-        this.wxMpService = wxMpService;
-        this.wechatReplyService = wechatReplyService;
-    }
+    private final RagChatService ragChatService;
 
     @GetMapping(produces = "text/plain;charset=utf-8")
     public String authGet(@RequestParam(name = "signature", required = false) String signature,
-            @RequestParam(name = "timestamp", required = false) String timestamp,
-            @RequestParam(name = "nonce", required = false) String nonce,
-            @RequestParam(name = "echostr", required = false) String echostr) {
+                          @RequestParam(name = "timestamp", required = false) String timestamp,
+                          @RequestParam(name = "nonce", required = false) String nonce,
+                          @RequestParam(name = "echostr", required = false) String echostr) {
         if (hasBlank(signature, timestamp, nonce, echostr)) {
             return "请求参数缺失";
         }
@@ -50,11 +46,11 @@ public class WechatController {
 
     @PostMapping(produces = MediaType.APPLICATION_XML_VALUE + ";charset=UTF-8")
     public String post(@RequestBody String requestBody,
-            @RequestParam(name = "signature", required = false) String signature,
-            @RequestParam(name = "timestamp", required = false) String timestamp,
-            @RequestParam(name = "nonce", required = false) String nonce,
-            @RequestParam(name = "encrypt_type", required = false) String encType,
-            @RequestParam(name = "msg_signature", required = false) String msgSignature) {
+                       @RequestParam(name = "signature", required = false) String signature,
+                       @RequestParam(name = "timestamp", required = false) String timestamp,
+                       @RequestParam(name = "nonce", required = false) String nonce,
+                       @RequestParam(name = "encrypt_type", required = false) String encType,
+                       @RequestParam(name = "msg_signature", required = false) String msgSignature) {
         if (hasBlank(signature, timestamp, nonce)) {
             return "请求参数缺失";
         }
@@ -89,7 +85,7 @@ public class WechatController {
     }
 
     private WxMpXmlMessage parseMessage(String requestBody, String timestamp, String nonce,
-            String msgSignature, boolean encrypted) {
+                                        String msgSignature, boolean encrypted) {
         if (encrypted) {
             if (!StringUtils.hasText(msgSignature)) {
                 throw new IllegalArgumentException("Missing msg_signature for encrypted message.");
@@ -124,9 +120,14 @@ public class WechatController {
         }
 
         String threadId = StringUtils.hasText(inMessage.getFromUser()) ? inMessage.getFromUser() : null;
-        wechatReplyService.replyAsync(inMessage.getFromUser(), userMessage.trim(), threadId);
-        // 不阻塞，立即返回 null 让公众号回复 success，实际回复通过客服消息异步推送
-        return null;
+        RagChatService.ChatResult result = ragChatService.chat(userMessage.trim(), threadId);
+        if (!result.success()) {
+            logger.warn("RAG chat failed for WeChat user. openId={}, threadId={}",
+                    inMessage.getFromUser(), result.threadId());
+            return "抱歉，暂时无法处理你的消息，请稍后再试。";
+        }
+
+        return StringUtils.hasText(result.response()) ? result.response() : "我暂时没有生成回复。";
     }
 
     private String buildEventReply(WxMpXmlMessage inMessage) {

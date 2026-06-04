@@ -1,43 +1,86 @@
 package com.example.spring.ai.demo.config;
 
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
+import com.alibaba.cloud.ai.graph.agent.hook.skills.SkillsAgentHook;
 import com.alibaba.cloud.ai.graph.checkpoint.savers.MemorySaver;
-import com.example.spring.ai.demo.tools.KnowledgeJokeTool;
+import com.alibaba.cloud.ai.graph.skills.registry.SkillRegistry;
+import com.alibaba.cloud.ai.graph.skills.registry.filesystem.FileSystemSkillRegistry;
+import com.example.spring.ai.demo.tools.GetLocalTransportTool;
+import com.example.spring.ai.demo.tools.GetTicketInfoTool;
+import com.example.spring.ai.demo.tools.SearchAttractionsTool;
+import com.example.spring.ai.demo.tools.SearchHotelsTool;
+import com.example.spring.ai.demo.tools.SearchTransportationTool;
+import com.example.spring.ai.demo.tools.WeatherForLocationTool;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
+import java.util.Map;
 
 @Configuration
 @RequiredArgsConstructor
 public class AgentConfig {
 
     private final ChatModel chatModel;
-    private final KnowledgeJokeTool knowledgeJokeTool;
-
-    String SYSTEM_PROMPT = """
-            You are an expert psychological counselor, who speaks with empathy and warmth.
-            
-            You have access to two tools:
-            
-            - get_emotion_from_context: use this to infer the user's current emotional state or distress level
-            - get_user_background: use this to retrieve relevant personal history or context (if available and consented)
-            
-            If a user asks you for psychological support or advice, make sure you understand their emotional state.
-            If you can tell from the question that they are referring to their own feelings or current situation,
-            use the get_emotion_from_context tool to assess their emotional state first.
-            Your responses have always been in simple Chinese.
-            """;
+    private final WeatherForLocationTool weatherForLocationTool;
+    private final SearchTransportationTool searchTransportationTool;
+    private final SearchAttractionsTool searchAttractionsTool;
+    private final GetTicketInfoTool getTicketInfoTool;
+    private final SearchHotelsTool searchHotelsTool;
+    private final GetLocalTransportTool getLocalTransportTool;
 
     @Bean
-    public ReactAgent myReactAgent() {
-        return ReactAgent.builder()
-                .name("psychological_counseling_agent")
-                .model(chatModel)
-                .systemPrompt(SYSTEM_PROMPT)
-                .tools(knowledgeJokeTool.toolCallback())
-                .saver(new MemorySaver())
+    public SkillRegistry skillRegistry() {
+        return FileSystemSkillRegistry.builder()
+                .projectSkillsDirectory("./skills")
                 .build();
     }
 
+    @Bean
+    public Map<String, List<ToolCallback>> groupedTools() {
+        return Map.of(
+                "travel-planner", List.of(
+                        weatherForLocationTool.toolCallback(),
+                        searchTransportationTool.toolCallback(),
+                        searchAttractionsTool.toolCallback(),
+                        getTicketInfoTool.toolCallback(),
+                        searchHotelsTool.toolCallback(),
+                        getLocalTransportTool.toolCallback()
+                )
+        );
+    }
+
+    @Bean
+    public SkillsAgentHook skillsAgentHook(SkillRegistry skillRegistry,
+                                           Map<String, List<ToolCallback>> groupedTools) {
+        return SkillsAgentHook.builder()
+                .skillRegistry(skillRegistry)
+                .groupedTools(groupedTools)
+                .autoReload(true)
+                .build();
+    }
+
+    @Bean
+    public ReactAgent universalAgent(SkillsAgentHook skillsAgentHook) {
+        return ReactAgent.builder()
+                .name("universal_agent")
+                .model(chatModel)
+                .systemPrompt("""
+                        你是一个通用智能助手，可以帮助用户完成各类任务。
+
+                        当用户提出请求时：
+                        1. 首先检查上文的 Available Skills 列表，判断是否有匹配的 Skill
+                        2. 如果有匹配的 Skill，使用 read_skill 工具加载该 Skill 的完整指令
+                        3. 严格按照 Skill 指令中的工作流程执行任务
+                        4. 如果没有匹配的 Skill，用你的通用知识尽力帮助用户
+
+                        始终使用中文回复用户。
+                        """)
+                .hooks(skillsAgentHook)
+                .saver(new MemorySaver())
+                .build();
+    }
 }

@@ -18,7 +18,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AgentService {
 
-    private final ReactAgent reactAgent;
+    private final ReactAgent universalAgent;
 
     private final AgentExecutionTraceLogger traceLogger;
 
@@ -28,7 +28,7 @@ public class AgentService {
 
         try {
             RunnableConfig config = RunnableConfig.builder().threadId(threadId).build();
-            NodeOutput result = reactAgent.stream(userMessage, config)
+            NodeOutput result = universalAgent.stream(userMessage, config)
                     .doOnNext(output -> traceLogger.logNode(threadId, output))
                     .blockLast();
 
