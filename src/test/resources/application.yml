@@ -1,0 +1,14 @@
+spring:
+  ai:
+    model:
+      chat: openai
+      embedding: dashscope
+    dashscope:
+      api-key: test-api-key
+  autoconfigure:
+    exclude:
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeChatAutoConfiguration
+
+rag:
+  knowledge:
+    sources: []
